@@ -1,0 +1,228 @@
+------> provider.tf <--------
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 6.0"
+    }
+  }
+}
+provider "aws" {
+  region = "us-east-1"
+}
+
+
+----> main.tf <--------
+module "instance_module" {
+  source = "./instance"
+  ami_id = "ami-02b64aa047cb5edf5"
+  itype  = "t3.micro"
+  iname  = "Terraform-server"
+  icount = 1
+}
+module "bucket_module" {
+  source      = "./bucket"
+  bucket_name = "sushma13.vuta.k8s"
+}
+module "sg_module" {
+  source  = "./security"
+  sg_name = "terraform-sg"
+}
+
+----------> instance_module <----------
+main.tf
+
+resource "aws_instance" "one" {
+  tags = {
+    Name = var.iname
+  }
+  ami           = var.ami_id
+  instance_type = var.itype
+  
+  count = var.icount
+  provisioner "local-exec" {
+    command = "echo 'instance create with ID:${aws_instance.one[count.index].id}' >> myinstance.txt"
+  }
+}
+
+variable.tf
+===============
+variable "ami_id" {
+  type = string
+}
+variable "itype" {
+  type = string
+}
+variable "iname" {
+  type = string
+}
+variable "icount" {
+  type = number
+}
+----------> bucket_module <------------
+main.tf
+============
+resource "aws_s3_bucket" "two" {
+    bucket= var.bucket_name
+}
+
+variable
+===========
+variable "bucket_name" {
+    type= string
+}
+
+
+---------->  security.tf  <--------------
+main.tf
+=========
+resource "aws_security_group" "three" {
+    name= var.sg_name
+    description= "it has all traffic"
+    ingress {
+        from_port= 22
+        to_port= 22
+        protocol= "tcp"
+        cidr_blocks= ["0.0.0.0/0"]
+    }
+    ingress {
+        from_port= 0
+        to_port= 0
+        protocol= "-1"
+        cidr_blocks= ["0.0.0.0/0"]
+    }
+}
+
+variable.tf
+=============
+variable "sg_name" {
+    type= string
+}
+
+----------->  final main   <----------
+main.tf
+========
+module "instance_module" {
+  source = "./instance"
+  ami_id = "ami-02b64aa047cb5edf5"
+  itype  = "t3.micro"
+  iname  = "Terraform-server"
+  icount = 1
+}
+module "bucket_module" {
+  source      = "./bucket"
+  bucket_name = "sushma13.vuta.k8s"
+}
+module "sg_module" {
+  source  = "./security"
+  sg_name = "terraform-sg"
+}
+
+
+
+-----------------> Terraform provisioner <-----------------
+1. Local exec
+
+resource "aws_instance" "one" {
+  tags = {
+    Name = var.iname
+  }
+  ami           = var.ami_id
+  instance_type = var.itype
+  
+  count = var.icount
+  provisioner "local-exec" {
+    command = "echo 'instance create with ID:${aws_instance.one[count.index].id}' >> myinstance.txt"
+  }
+}
+
+
+2. Remote exec
+
+resource "aws_security_group" "four" {
+    name= "four"
+    description= "it has all traffic"
+    ingress {
+        from_port= 22
+        to_port= 22
+        protocol= "tcp"
+        cidr_blocks= ["0.0.0.0/0"]
+    }
+    ingress {
+        from_port= 0
+        to_port= 0
+        protocol= "-1"
+        cidr_blocks= ["0.0.0.0/0"]
+    }
+    egress {
+        from_port= 0
+        to_port= 0
+        protocol= "-1"
+        cidr_blocks= ["0.0.0.0/0"]
+    }
+}
+
+resource "aws_key_pair" "mykey" {
+  key_name   = "aws1"
+  public_key = file("/root/.ssh/id_rsa.pub")
+}
+resource "aws_instance" "two" {
+  ami           = "ami-02b64aa047cb5edf5"
+  instance_type = "t3.micro"
+  key_name      = aws_key_pair.mykey.key_name
+  tags = {
+    Name = "sample"
+  }
+  vpc_security_group_ids = [aws_security_group.four.id]
+  count = 1
+
+  provisioner "remote-exec" {
+    connection {
+      type        = "ssh"
+      user        = "ec2-user"
+      private_key = file("/root/.ssh/id_rsa")
+      host        = self.public_ip
+    }
+    inline = [
+      "echo 'hello world'",
+      "sudo yum install httpd -y",
+      "sudo systemctl start httpd",
+      "sudo systemctl status httpd --no-pager",
+      "sudo mkdir terraform-folder",
+    ]
+  }
+
+}
+
+3.File provisioner
+
+resource "aws_key_pair" "mykey" {
+  key_name   = "aws1"
+  public_key = file("/root/.ssh/id_rsa.pub")
+}
+resource "aws_instance" "two" {
+  ami           = "ami-02b64aa047cb5edf5"
+  instance_type = "t3.micro"
+  key_name      = aws_key_pair.mykey.key_name
+  tags = {
+    Name = "sample"
+  }
+  vpc_security_group_ids = [aws_security_group.four.id]
+  count = 1
+
+  provisioner "remote-exec" {
+    connection {
+      type        = "ssh"
+      user        = "ec2-user"
+      private_key = file("/root/.ssh/id_rsa")
+      host        = self.public_ip
+    }
+    source= "myinstance.txt"
+    destination= "myinstance.txt"
+  }
+
+}
+--------------> Terraform Life cycle  <---------------
+prevent_destroy= true
+create_before_destroy= true
+ignore_changes= [instance_type, ami, tags]
