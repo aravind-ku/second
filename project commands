@@ -1,0 +1,30 @@
+aws iam get-role \
+  --role-name AmazonEKS_EBS_CSI_DriverRole
+  --------------------------------------------------
+  aws iam list-attached-role-policies \
+  --role-name AmazonEKS_EBS_CSI_DriverRole
+  ------------------------------------------------
+
+eksctl create iamserviceaccount \
+  --name ebs-csi-controller-sa \
+  --namespace kube-system \
+  --cluster tws-eks-cluster \
+  --role-name AmazonEKS_EBS_CSI_DriverRole \
+  --role-only \
+  --attach-policy-arn arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy \
+  --approve
+  ---------------------------------------------------
+  aws iam get-role \
+  --role-name AmazonEKS_EBS_CSI_DriverRole
+  ---------------------------------------------
+  aws iam list-attached-role-policies \
+  --role-name AmazonEKS_EBS_CSI_DriverRole
+  ------------------------------------------------------
+helm repo add aws-ebs-csi-driver https://kubernetes-sigs.github.io/aws-ebs-csi-driver
+helm repo update
+
+helm upgrade --install aws-ebs-csi-driver \
+    --namespace kube-system \
+    aws-ebs-csi-driver/aws-ebs-csi-driver
+    -------------------------------------------------------------------------
+    kubectl get pods -n kube-system -l app.kubernetes.io/name=aws_ebs_csi_driver
